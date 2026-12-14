@@ -1,0 +1,2217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Aviãozinho de Papel: Aventura sem Fim</title>
+    <!-- Tailwind CSS para interface responsiva e estilo brinquedo infantil -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 para renderização 3D leve e vibrante -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Fonte arredondada infantil Fredoka -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Fredoka', sans-serif;
+            background: linear-gradient(180deg, #7dd3fc 0%, #bae6fd 65%, #86efac 100%);
+            touch-action: none;
+        }
+        #game-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+        /* Botões táteis estilo brinquedo 3D */
+        .toy-btn {
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.12s ease;
+            cursor: pointer;
+        }
+        .toy-btn:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.02);
+            filter: brightness(1.04);
+        }
+        .toy-btn:active:not(:disabled) {
+            transform: translateY(3px) scale(0.98);
+        }
+        .toy-btn:disabled {
+            opacity: 0.52;
+            cursor: not-allowed;
+        }
+        /* Barra de rolagem estilizada para a Oficina de Dobraduras */
+        .custom-scroll::-webkit-scrollbar {
+            width: 7px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #38bdf8;
+            border-radius: 999px;
+        }
+        @keyframes floatTitle {
+            0%, 100% { transform: translateY(0px) rotate(-1deg); }
+            50% { transform: translateY(-7px) rotate(1deg); }
+        }
+        .animate-float {
+            animation: floatTitle 3.2s ease-in-out infinite;
+        }
+        @keyframes bannerPop {
+            0% { transform: translate(-50%, -25px) scale(0.85); opacity: 0; }
+            15% { transform: translate(-50%, 0px) scale(1.03); opacity: 1; }
+            85% { transform: translate(-50%, 0px) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -18px) scale(0.92); opacity: 0; }
+        }
+        .biome-banner-anim {
+            animation: bannerPop 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes toastSlide {
+            0% { transform: translate(-50%, 16px) scale(0.9); opacity: 0; }
+            18% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            82% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -12px) scale(0.92); opacity: 0; }
+        }
+        .toast-anim {
+            animation: toastSlide 2.2s ease forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Canvas 3D Principal -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Fallback caso WebGL esteja desativado -->
+    <div id="webgl-fallback" class="hidden fixed inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-sky-300 via-sky-200 to-emerald-300">
+        <div class="bg-white/95 border-4 border-sky-400 rounded-3xl p-6 max-w-md shadow-xl">
+            <div class="text-5xl mb-2">✈️🌤️</div>
+            <h2 class="text-2xl font-bold text-sky-700 mb-2">Modo Leve Ativado</h2>
+            <p class="text-slate-600 text-sm">Seu dispositivo está sem aceleração 3D no momento, mas você ainda pode explorar a Oficina de Dobraduras!</p>
+        </div>
+    </div>
+
+    <!-- HUD SUPERIOR FIXO -->
+    <header class="fixed top-0 left-0 right-0 z-30 p-3 sm:p-4 flex items-start justify-between gap-2 pointer-events-none">
+        <!-- Contador de Estrelas -->
+        <div class="pointer-events-auto bg-white/95 border-4 border-amber-400 rounded-2xl px-3.5 py-1.5 shadow-lg flex items-center gap-2">
+            <span class="text-xl sm:text-2xl">⭐</span>
+            <span id="hud-stars" class="text-lg sm:text-2xl font-bold text-amber-600">0</span>
+        </div>
+
+        <!-- HUD Central durante o Voo -->
+        <div id="gameplay-hud" class="hidden flex-1 max-w-md mx-1 flex flex-col items-center gap-1.5">
+            <div class="bg-white/95 border-4 border-sky-400 rounded-2xl px-3 py-1 shadow-lg flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+                <span id="hud-distance" class="text-lg sm:text-2xl font-bold text-sky-600">0m</span>
+                <span id="hud-biome-pill" class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                    🌳 Quintal
+                </span>
+                <span id="hud-speed-pill" class="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">
+                    ⚡ 1.0x
+                </span>
+                <div id="hud-shields" class="flex items-center gap-0.5 text-sm sm:text-base"></div>
+            </div>
+            <!-- Barra de Energia de Voo -->
+            <div class="w-full max-w-xs sm:max-w-sm bg-white/95 border-4 border-amber-400 rounded-full h-5 p-0.5 shadow-lg overflow-hidden relative">
+                <div id="energy-bar" class="h-full rounded-full bg-gradient-to-r from-amber-400 via-yellow-300 to-lime-400 transition-all duration-100" style="width: 100%;"></div>
+                <span class="absolute inset-0 flex items-center justify-center text-[10px] sm:text-xs font-bold text-amber-950 tracking-wide">
+                    ⚡ ENERGIA DE VOO
+                </span>
+            </div>
+        </div>
+
+        <!-- Controles Direitos: Recorde + Som + Pausa -->
+        <div class="pointer-events-auto flex items-center gap-2">
+            <div id="hud-best-box" class="bg-white/95 border-4 border-sky-400 rounded-2xl px-3 py-1.5 shadow-lg flex items-center gap-1.5">
+                <span class="text-lg sm:text-xl">🏆</span>
+                <span id="hud-best" class="text-sm sm:text-lg font-bold text-sky-600">0m</span>
+            </div>
+            <button id="btn-sound" type="button" aria-label="Alternar Som" class="toy-btn bg-white/95 border-4 border-indigo-400 rounded-2xl w-11 h-11 sm:w-12 sm:h-12 shadow-lg flex items-center justify-center text-xl">
+                🔊
+            </button>
+            <button id="btn-pause" type="button" aria-label="Pausar Jogo" class="hidden toy-btn bg-white/95 border-4 border-rose-400 rounded-2xl w-11 h-11 sm:w-12 sm:h-12 shadow-lg flex items-center justify-center text-lg font-bold text-rose-600">
+                ⏸️
+            </button>
+        </div>
+    </header>
+
+    <!-- BANNER ANIMADO DE NOVO BIOMA -->
+    <div id="biome-banner" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none w-11/12 max-w-sm">
+        <div class="bg-white/95 border-4 border-amber-400 rounded-3xl px-5 py-2.5 shadow-2xl text-center">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Novo Bioma Alcançado!</div>
+            <div id="biome-banner-title" class="text-xl sm:text-2xl font-bold text-slate-800">🏖️ Parque de Areia</div>
+            <div id="biome-banner-speed" class="text-xs sm:text-sm font-bold text-sky-600 mt-0.5">⚡ Velocidade 1.15x (+15%)!</div>
+            <div id="biome-banner-bonus" class="hidden text-xs sm:text-sm font-bold text-emerald-600 mt-0.5">+20 ⭐ Bônus Bioma!</div>
+        </div>
+    </div>
+
+    <!-- TOAST DE FEEDBACK -->
+    <div id="toast-msg" class="hidden fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
+        <div id="toast-text" class="bg-slate-900/90 text-white text-sm sm:text-base font-bold px-5 py-2.5 rounded-full shadow-xl border-2 border-white/20 whitespace-nowrap">
+            Dobradura Melhorada!
+        </div>
+    </div>
+
+    <!-- TELA 1: MENU PRINCIPAL & OFICINA DE DOBRADURAS -->
+    <main id="screen-menu" class="fixed inset-0 z-20 flex flex-col items-center justify-between pt-20 pb-4 px-3 sm:px-6 overflow-hidden">
+        <!-- Título -->
+        <div class="text-center animate-float mt-1">
+            <div class="inline-block bg-white/90 border-2 border-sky-300 text-sky-700 text-xs sm:text-sm font-bold px-3.5 py-1 rounded-full shadow-sm mb-1">
+                ✈️ 6 Biomas • 7 Inimigos & Desafios • 9 Dobraduras
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-bold text-white drop-shadow-[0_4px_0_rgba(2,132,199,0.9)] tracking-tight leading-tight">
+                Aviãozinho de Papel
+            </h1>
+            <p class="text-sm sm:text-base font-bold text-sky-900/85">Aventura sem Fim</p>
+        </div>
+
+        <!-- Painel Central: Oficina de Dobraduras (9 Upgrades) -->
+        <section class="w-full max-w-2xl bg-white/92 backdrop-blur-md border-4 border-sky-400 rounded-3xl p-3 sm:p-4 shadow-2xl flex flex-col max-h-[54vh] sm:max-h-[56vh]">
+            <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b-2 border-sky-100">
+                <div>
+                    <h2 class="text-base sm:text-xl font-bold text-sky-800 flex items-center gap-1.5">
+                        ✂️ Oficina de Dobraduras
+                    </h2>
+                    <p class="text-[11px] sm:text-xs text-slate-500 font-medium">Melhore seu aviãozinho para vencer todos os biomas!</p>
+                </div>
+                <!-- Gatilho Rewarded Ad 1: Upgrade Grátis -->
+                <button id="btn-ad-free-upgrade" type="button" class="toy-btn bg-gradient-to-b from-purple-500 to-indigo-600 text-white border-b-4 border-indigo-800 rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold shadow-md flex items-center gap-1.5 shrink-0">
+                    <span>🎁 Upgrade Grátis</span>
+                    <span class="bg-white/25 text-[10px] px-1.5 py-0.5 rounded-lg">Vídeo</span>
+                </button>
+            </div>
+
+            <!-- Grade Responsiva dos 9 Upgrades -->
+            <div id="upgrades-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 overflow-y-auto custom-scroll pr-1 py-0.5">
+                <!-- Preenchido via JavaScript -->
+            </div>
+        </section>
+
+        <!-- Botão Principal de Decolagem -->
+        <div class="w-full max-w-md flex flex-col items-center gap-1.5 mb-1">
+            <button id="btn-play" type="button" class="toy-btn w-full bg-gradient-to-b from-lime-400 to-emerald-500 text-white border-b-4 border-emerald-700 rounded-3xl py-3.5 sm:py-4 px-8 text-2xl sm:text-3xl font-bold shadow-xl flex items-center justify-center gap-3">
+                <span>🚀 DECOLAR!</span>
+            </button>
+            <p class="text-xs sm:text-sm font-bold text-sky-950/85 bg-white/75 px-3.5 py-1 rounded-full">
+                Arraste o dedo, use o mouse ou as setas / WASD para pilotar
+            </p>
+        </div>
+    </main>
+
+    <!-- TELA 2: PAUSA -->
+    <div id="screen-pause" class="hidden fixed inset-0 z-30 bg-sky-950/45 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-sky-400 rounded-3xl p-6 w-full max-w-sm text-center shadow-2xl">
+            <div class="text-5xl mb-2">⏸️</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-sky-800 mb-1">Voo Pausado</h2>
+            <p class="text-sm text-slate-500 mb-5">Desvie dos drones, abelhas e rivais para ir mais longe!</p>
+            <div class="flex flex-col gap-3">
+                <button id="btn-resume" type="button" class="toy-btn bg-gradient-to-b from-lime-400 to-emerald-500 text-white border-b-4 border-emerald-700 rounded-2xl py-3 font-bold text-lg shadow-md">
+                    ▶️ Continuar Voando
+                </button>
+                <button id="btn-quit-menu" type="button" class="toy-btn bg-gradient-to-b from-amber-400 to-orange-500 text-white border-b-4 border-orange-700 rounded-2xl py-3 font-bold text-lg shadow-md">
+                    ✂️ Voltar à Oficina
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TELA 3: FIM DE VOO (GAME OVER + MONETIZAÇÃO YOUTUBE PLAYABLES) -->
+    <div id="screen-gameover" class="hidden fixed inset-0 z-30 bg-sky-950/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-amber-400 rounded-3xl p-5 sm:p-6 w-full max-w-md text-center shadow-2xl">
+            <div id="gameover-emoji" class="text-5xl mb-1">🛬</div>
+            <h2 id="gameover-title" class="text-2xl sm:text-3xl font-bold text-slate-800">Pouso Suave!</h2>
+            <p id="gameover-subtitle" class="text-xs sm:text-sm font-semibold text-slate-500 mb-4">Você alcançou o bioma Quintal Ensolarado!</p>
+
+            <!-- Resumo da Tentativa -->
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div class="bg-sky-50 border-2 border-sky-200 rounded-2xl p-3">
+                    <div class="text-xs font-bold text-sky-600 uppercase">Distância</div>
+                    <div id="go-distance" class="text-2xl sm:text-3xl font-bold text-sky-800">0m</div>
+                    <div id="go-new-record" class="hidden text-[11px] font-bold text-emerald-600 mt-0.5">🏆 Novo Recorde!</div>
+                </div>
+                <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3">
+                    <div class="text-xs font-bold text-amber-600 uppercase">Estrelas Coletadas</div>
+                    <div id="go-stars" class="text-2xl sm:text-3xl font-bold text-amber-700">+0 ⭐</div>
+                    <div id="go-doubled-tag" class="hidden text-[11px] font-bold text-purple-600 mt-0.5">✨ Dobrado 2x!</div>
+                </div>
+            </div>
+
+            <!-- Botões de Recompensa (YouTube Playables Rewarded Ads) -->
+            <div class="flex flex-col gap-2.5 mb-3">
+                <!-- Gatilho Rewarded Ad 2: Continuar Voando (Revive 1x por partida) -->
+                <button id="btn-ad-revive" type="button" class="toy-btn bg-gradient-to-b from-pink-500 to-rose-600 text-white border-b-4 border-rose-800 rounded-2xl py-3 px-4 font-bold text-base sm:text-lg shadow-lg flex items-center justify-center gap-2">
+                    <span>💖 Continuar Voando</span>
+                    <span class="bg-white/25 text-xs px-2 py-0.5 rounded-lg">Vídeo</span>
+                </button>
+
+                <!-- Gatilho Rewarded Ad 3: Dobrar Estrelas 2x -->
+                <button id="btn-ad-double" type="button" class="toy-btn bg-gradient-to-b from-purple-500 to-indigo-600 text-white border-b-4 border-indigo-800 rounded-2xl py-3 px-4 font-bold text-base sm:text-lg shadow-lg flex items-center justify-center gap-2">
+                    <span>✨ Dobrar Estrelas (2x)</span>
+                    <span class="bg-white/25 text-xs px-2 py-0.5 rounded-lg">Vídeo</span>
+                </button>
+            </div>
+
+            <!-- Ações Padrão -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <button id="btn-go-shop" type="button" class="toy-btn bg-gradient-to-b from-sky-400 to-blue-500 text-white border-b-4 border-blue-700 rounded-2xl py-3 font-bold text-base shadow-md">
+                    ✂️ Oficina
+                </button>
+                <button id="btn-go-retry" type="button" class="toy-btn bg-gradient-to-b from-lime-400 to-emerald-500 text-white border-b-4 border-emerald-700 rounded-2xl py-3 font-bold text-base shadow-md">
+                    🔄 Voar de Novo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- OVERLAY DE ANÚNCIO RECOMPENSADO (YOUTUBE PLAYABLES REWARDED AD) -->
+    <div id="screen-ad-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-indigo-400 rounded-3xl p-6 w-full max-w-sm text-center shadow-2xl">
+            <div class="inline-block bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1 rounded-full mb-3">
+                🎬 YouTube Playables • Recompensa
+            </div>
+            <div class="text-5xl mb-2 animate-bounce">🎁</div>
+            <h3 id="ad-title" class="text-xl font-bold text-slate-800 mb-1">Preparando sua Recompensa...</h3>
+            <p id="ad-desc" class="text-sm text-slate-500 mb-4">Aguarde 3 segundos para resgatar seu prêmio!</p>
+            <div class="w-full bg-slate-200 rounded-full h-4 overflow-hidden p-0.5 mb-2">
+                <div id="ad-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-100" style="width: 0%;"></div>
+            </div>
+            <div id="ad-timer-text" class="text-xs font-bold text-indigo-600">3s restantes...</div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /**
+             * ============================================================================
+             * 1. MÓDULO YOUTUBE PLAYABLES SDK (YTBridge)
+             * ============================================================================
+             */
+            const YTBridge = {
+                STORAGE_KEY: 'aviao_papel_aventura_yt_v4',
+                isAvailable() {
+                    return typeof window !== 'undefined' &&
+                           typeof window.ytgame !== 'undefined' &&
+                           window.ytgame !== null;
+                },
+                firstFrameReady() {
+                    try {
+                        if (this.isAvailable() && window.ytgame.game && typeof window.ytgame.game.firstFrameReady === 'function') {
+                            window.ytgame.game.firstFrameReady();
+                        }
+                    } catch (e) {
+                        console.warn('YTBridge firstFrameReady fallback:', e);
+                    }
+                },
+                gameReady() {
+                    try {
+                        if (this.isAvailable() && window.ytgame.game && typeof window.ytgame.game.gameReady === 'function') {
+                            window.ytgame.game.gameReady();
+                        }
+                    } catch (e) {
+                        console.warn('YTBridge gameReady fallback:', e);
+                    }
+                },
+                async saveData(dataObj) {
+                    const serialized = JSON.stringify(dataObj);
+                    try {
+                        localStorage.setItem(this.STORAGE_KEY, serialized);
+                    } catch (e) {
+                        // Ignora erro de sandbox storage
+                    }
+                    try {
+                        if (this.isAvailable() && window.ytgame.game && typeof window.ytgame.game.saveData === 'function') {
+                            await window.ytgame.game.saveData(serialized);
+                        }
+                    } catch (e) {
+                        console.warn('YTBridge saveData fallback:', e);
+                    }
+                },
+                async loadData() {
+                    try {
+                        if (this.isAvailable() && window.ytgame.game && typeof window.ytgame.game.loadData === 'function') {
+                            const raw = await window.ytgame.game.loadData();
+                            if (raw && typeof raw === 'string' && raw.trim().length > 0) {
+                                return JSON.parse(raw);
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('YTBridge loadData fallback:', e);
+                    }
+                    try {
+                        const localRaw = localStorage.getItem(this.STORAGE_KEY);
+                        if (localRaw) {
+                            return JSON.parse(localRaw);
+                        }
+                    } catch (e) {
+                        // Ignora erro de parse
+                    }
+                    return null;
+                },
+                bindLifecycle(onPauseFn, onResumeFn) {
+                    try {
+                        if (this.isAvailable() && window.ytgame.system) {
+                            if (typeof window.ytgame.system.onPause === 'function') {
+                                window.ytgame.system.onPause(onPauseFn);
+                            }
+                            if (typeof window.ytgame.system.onResume === 'function') {
+                                window.ytgame.system.onResume(onResumeFn);
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('YTBridge lifecycle fallback:', e);
+                    }
+                },
+                showRewardedAd(title, desc, onRewardGranted) {
+                    const overlay = document.getElementById('screen-ad-overlay');
+                    const titleEl = document.getElementById('ad-title');
+                    const descEl = document.getElementById('ad-desc');
+                    const barEl = document.getElementById('ad-progress-bar');
+                    const timerEl = document.getElementById('ad-timer-text');
+
+                    titleEl.textContent = title;
+                    descEl.textContent = desc;
+                    barEl.style.width = '0%';
+                    timerEl.textContent = '3s restantes...';
+                    overlay.classList.remove('hidden');
+
+                    const durationMs = 3000;
+                    const startTime = performance.now();
+
+                    function tickAd(now) {
+                        const elapsed = now - startTime;
+                        const progress = Math.min(1, elapsed / durationMs);
+                        barEl.style.width = `${Math.round(progress * 100)}%`;
+                        const remaining = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+                        timerEl.textContent = remaining > 0 ? `${remaining}s restantes...` : 'Recompensa Liberada!';
+
+                        if (progress < 1) {
+                            requestAnimationFrame(tickAd);
+                        } else {
+                            setTimeout(() => {
+                                overlay.classList.add('hidden');
+                                if (typeof onRewardGranted === 'function') {
+                                    onRewardGranted();
+                                }
+                            }, 180);
+                        }
+                    }
+                    requestAnimationFrame(tickAd);
+                }
+            };
+
+            /**
+             * ============================================================================
+             * 2. MÓDULO DE ÁUDIO SINTETIZADO (SoundFX - WEB AUDIO API)
+             * ============================================================================
+             */
+            class SoundFX {
+                constructor() {
+                    this.ctx = null;
+                    this.muted = false;
+                }
+                unlock() {
+                    try {
+                        if (!this.ctx) {
+                            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                            if (AudioCtx) {
+                                this.ctx = new AudioCtx();
+                            }
+                        }
+                        if (this.ctx && this.ctx.state === 'suspended') {
+                            this.ctx.resume();
+                        }
+                    } catch (e) {
+                        // Falha silenciosa se áudio bloqueado
+                    }
+                }
+                toggleMute() {
+                    this.muted = !this.muted;
+                    return this.muted;
+                }
+                playTone(freq, type, duration, gainVal = 0.14, delay = 0, slideTo = null) {
+                    if (this.muted) return;
+                    this.unlock();
+                    if (!this.ctx) return;
+                    try {
+                        const now = this.ctx.currentTime + delay;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = type;
+                        osc.frequency.setValueAtTime(freq, now);
+                        if (slideTo) {
+                            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                        }
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + duration + 0.02);
+                    } catch (e) {
+                        // Ignora erro ocasional
+                    }
+                }
+                playClick() {
+                    this.playTone(540, 'sine', 0.09, 0.12, 0, 700);
+                }
+                playStar() {
+                    this.playTone(760, 'sine', 0.14, 0.13, 0, 1080);
+                }
+                playMegaStar() {
+                    this.playTone(659, 'triangle', 0.12, 0.15, 0);
+                    this.playTone(880, 'triangle', 0.14, 0.15, 0.07);
+                    this.playTone(1318, 'sine', 0.24, 0.17, 0.14);
+                }
+                playTurbo() {
+                    this.playTone(340, 'triangle', 0.28, 0.16, 0, 900);
+                    this.playTone(510, 'sine', 0.28, 0.12, 0.05, 1180);
+                }
+                playShieldBreak() {
+                    this.playTone(430, 'sawtooth', 0.22, 0.14, 0, 140);
+                }
+                playBiomeChange() {
+                    const notes = [523.25, 659.25, 783.99, 1046.5];
+                    notes.forEach((n, idx) => {
+                        this.playTone(n, 'triangle', 0.22, 0.14, idx * 0.08);
+                    });
+                }
+                playUpgrade() {
+                    this.playTone(587.33, 'sine', 0.12, 0.14, 0);
+                    this.playTone(880, 'sine', 0.22, 0.16, 0.09);
+                }
+                playSuperLaunch() {
+                    this.playTone(260, 'triangle', 0.45, 0.18, 0, 960);
+                }
+                playLand() {
+                    this.playTone(320, 'sine', 0.25, 0.15, 0, 150);
+                }
+            }
+
+            const sfx = new SoundFX();
+
+            /**
+             * ============================================================================
+             * 3. CONFIGURAÇÃO DOS 6 BIOMAS & 9 UPGRADES DA OFICINA
+             * ============================================================================
+             */
+            const BIOMES = [
+                {
+                    id: 'yard',
+                    minDist: 0,
+                    speedMult: 1.00,
+                    baseSpeed: 28.0,
+                    pill: '🌳 Quintal',
+                    title: '🌳 Quintal Ensolarado',
+                    skyColor: '#7dd3fc',
+                    groundColor: '#4ade80',
+                    pathColor: '#fde68a',
+                    borderColor: '#f59e0b'
+                },
+                {
+                    id: 'beach',
+                    minDist: 600,
+                    speedMult: 1.15,
+                    baseSpeed: 32.2,
+                    pill: '🏖️ Areia',
+                    title: '🏖️ Parque de Areia',
+                    skyColor: '#38bdf8',
+                    groundColor: '#fcd34d',
+                    pathColor: '#fef3c7',
+                    borderColor: '#fb923c'
+                },
+                {
+                    id: 'candy',
+                    minDist: 1400,
+                    speedMult: 1.30,
+                    baseSpeed: 36.4,
+                    pill: '🍭 Doces',
+                    title: '🍭 Terra dos Doces',
+                    skyColor: '#fbcfe8',
+                    groundColor: '#f472b6',
+                    pathColor: '#fff1f2',
+                    borderColor: '#ec4899'
+                },
+                {
+                    id: 'dino',
+                    minDist: 2400,
+                    speedMult: 1.45,
+                    baseSpeed: 40.6,
+                    pill: '🦖 Dinos',
+                    title: '🦖 Vale dos Dinossauros',
+                    skyColor: '#fed7aa',
+                    groundColor: '#34d399',
+                    pathColor: '#fef08a',
+                    borderColor: '#d97706'
+                },
+                {
+                    id: 'ice',
+                    minDist: 3600,
+                    speedMult: 1.60,
+                    baseSpeed: 44.8,
+                    pill: '⛄ Gelado',
+                    title: '⛄ Reino Gelado',
+                    skyColor: '#bae6fd',
+                    groundColor: '#e0f2fe',
+                    pathColor: '#f8fafc',
+                    borderColor: '#38bdf8'
+                },
+                {
+                    id: 'rainbow',
+                    minDist: 5000,
+                    speedMult: 1.80,
+                    baseSpeed: 50.4,
+                    pill: '🌈 Nuvens',
+                    title: '🌈 Nuvens do Arco-Íris',
+                    skyColor: '#a5f3fc',
+                    groundColor: '#e0f2fe',
+                    pathColor: '#ffffff',
+                    borderColor: '#c084fc'
+                }
+            ];
+
+            const UPGRADE_DEFS = [
+                {
+                    key: 'wings',
+                    icon: '🪽',
+                    name: 'Asas Longas',
+                    desc: '+34 Energia Máxima',
+                    maxLevel: 10,
+                    baseCost: 20,
+                    costStep: 18
+                },
+                {
+                    key: 'magnet',
+                    icon: '🧲',
+                    name: 'Ímã Brilhante',
+                    desc: 'Atrai estrelas de longe',
+                    maxLevel: 10,
+                    baseCost: 25,
+                    costStep: 20
+                },
+                {
+                    key: 'shield',
+                    icon: '🛡️',
+                    name: 'Escudo Papelão',
+                    desc: '+1 Proteção contra inimigos',
+                    maxLevel: 5,
+                    baseCost: 40,
+                    costStep: 45
+                },
+                {
+                    key: 'gold',
+                    icon: '⭐',
+                    name: 'Brilho Dourado',
+                    desc: '+1 Estrela por coleta',
+                    maxLevel: 10,
+                    baseCost: 30,
+                    costStep: 25
+                },
+                {
+                    key: 'turbo',
+                    icon: '💨',
+                    name: 'Turbo Vento',
+                    desc: '+Energia nos Arcos de Vento',
+                    maxLevel: 8,
+                    baseCost: 25,
+                    costStep: 22
+                },
+                {
+                    key: 'biomeBonus',
+                    icon: '🗺️',
+                    name: 'Bônus Bioma',
+                    desc: '+Estrelas ao mudar cenário',
+                    maxLevel: 8,
+                    baseCost: 30,
+                    costStep: 25
+                },
+                {
+                    key: 'glider',
+                    icon: '🪶',
+                    name: 'Planador Leve',
+                    desc: 'Gasta menos energia no ar',
+                    maxLevel: 8,
+                    baseCost: 28,
+                    costStep: 24
+                },
+                {
+                    key: 'megaStar',
+                    icon: '💫',
+                    name: 'Estrela Gigante',
+                    desc: '+Chance Super Estrelas 5x',
+                    maxLevel: 8,
+                    baseCost: 35,
+                    costStep: 28
+                },
+                {
+                    key: 'launch',
+                    icon: '🚀',
+                    name: 'Super Lançamento',
+                    desc: 'Arrancada turbo invencível',
+                    maxLevel: 6,
+                    baseCost: 45,
+                    costStep: 40
+                }
+            ];
+
+            /**
+             * ============================================================================
+             * 4. ESTADO GLOBAL DO JOGO (GameState)
+             * ============================================================================
+             */
+            const GameState = {
+                stars: 0,
+                bestDistance: 0,
+                upgrades: {
+                    wings: 1,
+                    magnet: 1,
+                    shield: 0,
+                    gold: 1,
+                    turbo: 1,
+                    biomeBonus: 1,
+                    glider: 1,
+                    megaStar: 1,
+                    launch: 0
+                },
+                mode: 'MENU', // 'MENU' | 'PLAYING' | 'PAUSED' | 'GAMEOVER'
+                biomeIndex: 0,
+                distance: 0,
+                runStars: 0,
+                energy: 110,
+                maxEnergy: 110,
+                shields: 0,
+                baseSpeed: BIOMES[0].baseSpeed,
+                speed: BIOMES[0].baseSpeed,
+                boostTimer: 0,
+                superLaunchTimer: 0,
+                invulnTimer: 0,
+                revived: false,
+                doubled: false,
+
+                getUpgradeCost(def, level) {
+                    return def.baseCost + level * def.costStep;
+                },
+                persist() {
+                    YTBridge.saveData({
+                        stars: this.stars,
+                        bestDistance: this.bestDistance,
+                        upgrades: this.upgrades
+                    });
+                }
+            };
+
+            /**
+             * ============================================================================
+             * 5. FÁBRICA DE MODELOS 3D INFANTIS (AssetFactory)
+             * ============================================================================
+             */
+            const AssetFactory = {
+                createPaperPlane() {
+                    const group = new THREE.Group();
+
+                    // Corpo dobrado de papel branco vibrante
+                    const geom = new THREE.BufferGeometry();
+                    const vertices = new Float32Array([
+                        // Asa esquerda superior
+                        0, 0.05, -1.35,   -1.25, 0.18, 0.85,   0, 0.12, 0.65,
+                        // Asa direita superior
+                        0, 0.05, -1.35,    0, 0.12, 0.65,      1.25, 0.18, 0.85,
+                        // Quilha central esquerda
+                        0, 0.05, -1.35,    0, 0.12, 0.65,      0, -0.38, 0.55,
+                        // Quilha central direita
+                        0, 0.05, -1.35,    0, -0.38, 0.55,     0, 0.12, 0.65
+                    ]);
+                    geom.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+                    geom.computeVertexNormals();
+
+                    const paperMesh = new THREE.Mesh(
+                        geom,
+                        new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide })
+                    );
+                    group.add(paperMesh);
+
+                    // Bico vermelho alegre
+                    const nose = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.16, 0.45, 4),
+                        new THREE.MeshLambertMaterial({ color: '#ef4444' })
+                    );
+                    nose.rotation.x = -Math.PI / 2;
+                    nose.position.set(0, 0.07, -1.22);
+                    group.add(nose);
+
+                    // Listras azul-celeste nas asas
+                    const stripeGeo = new THREE.BoxGeometry(0.55, 0.03, 0.18);
+                    const stripeMat = new THREE.MeshBasicMaterial({ color: '#0284c7' });
+                    const leftStripe = new THREE.Mesh(stripeGeo, stripeMat);
+                    leftStripe.position.set(-0.62, 0.15, 0.45);
+                    leftStripe.rotation.y = 0.25;
+                    const rightStripe = new THREE.Mesh(stripeGeo, stripeMat);
+                    rightStripe.position.set(0.62, 0.15, 0.45);
+                    rightStripe.rotation.y = -0.25;
+                    group.add(leftStripe, rightStripe);
+
+                    return group;
+                },
+
+                createFluffyCloud() {
+                    const group = new THREE.Group();
+                    const mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+                    const puffs = [
+                        [1.5, 0, 0, 0],
+                        [1.15, -1.3, -0.2, 0.2],
+                        [1.2, 1.35, -0.15, -0.1],
+                        [1.0, 0.4, 0.65, 0.3]
+                    ];
+                    puffs.forEach(([r, x, y, z]) => {
+                        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), mat);
+                        m.position.set(x, y, z);
+                        group.add(m);
+                    });
+                    return group;
+                },
+
+                // Inimigo/Obstáculo 1: Pilar Temático por Bioma
+                createBiomePillar(biomeIdx) {
+                    const group = new THREE.Group();
+                    const palettes = [
+                        ['#ef4444', '#facc15'], // Quintal: Blocos de montar
+                        ['#f59e0b', '#fde047'], // Areia: Castelo de areia
+                        ['#ec4899', '#fef08a'], // Doces: Torre de cupcake
+                        ['#ea580c', '#fde047'], // Dinos: Ovo gigante pintado
+                        ['#0284c7', '#ffffff'], // Gelado: Cristal de gelo
+                        ['#9333ea', '#38bdf8']  // Arco-íris: Pilar colorido
+                    ];
+                    const pal = palettes[biomeIdx] || palettes[0];
+                    const base = new THREE.Mesh(
+                        new THREE.CylinderGeometry(1.05, 1.2, 3.6, 12),
+                        new THREE.MeshLambertMaterial({ color: pal[0] })
+                    );
+                    base.position.y = 1.8;
+                    const top = new THREE.Mesh(
+                        new THREE.SphereGeometry(1.1, 12, 12),
+                        new THREE.MeshLambertMaterial({ color: pal[1] })
+                    );
+                    top.position.y = 3.7;
+                    group.add(base, top);
+                    return group;
+                },
+
+                // Inimigo 2: Abelha / Gaivota de Papel em Zigue-Zague
+                createPaperBee() {
+                    const group = new THREE.Group();
+                    const body = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.68, 12, 12),
+                        new THREE.MeshLambertMaterial({ color: '#facc15' })
+                    );
+                    body.scale.set(0.95, 0.9, 1.35);
+                    group.add(body);
+
+                    const stripe = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.66, 0.66, 0.32, 12),
+                        new THREE.MeshLambertMaterial({ color: '#1e293b' })
+                    );
+                    stripe.rotation.x = Math.PI / 2;
+                    group.add(stripe);
+
+                    const wingMat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+                    const leftWing = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.65), wingMat);
+                    leftWing.position.set(-0.75, 0.25, 0);
+                    const rightWing = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.65), wingMat);
+                    rightWing.position.set(0.75, 0.25, 0);
+                    group.add(leftWing, rightWing);
+
+                    return { group, leftWing, rightWing };
+                },
+
+                // Inimigo 3: Drone de Hélice Patrulheiro
+                createPatrolDrone() {
+                    const group = new THREE.Group();
+                    const pod = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.85, 0.7, 0.65, 12),
+                        new THREE.MeshLambertMaterial({ color: '#f97316' })
+                    );
+                    group.add(pod);
+
+                    const visor = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.35, 10, 10),
+                        new THREE.MeshBasicMaterial({ color: '#38bdf8' })
+                    );
+                    visor.position.set(0, 0.05, 0.65);
+                    group.add(visor);
+
+                    const mast = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8),
+                        new THREE.MeshLambertMaterial({ color: '#475569' })
+                    );
+                    mast.position.y = 0.5;
+                    group.add(mast);
+
+                    const rotor = new THREE.Mesh(
+                        new THREE.BoxGeometry(2.5, 0.08, 0.28),
+                        new THREE.MeshLambertMaterial({ color: '#ef4444' })
+                    );
+                    rotor.position.y = 0.72;
+                    group.add(rotor);
+
+                    return { group, rotor };
+                },
+
+                // Inimigo 4: Balão de Água Saltitante
+                createWaterBalloon() {
+                    const group = new THREE.Group();
+                    const colors = ['#3b82f6', '#ec4899', '#10b981', '#8b5cf6'];
+                    const col = colors[Math.floor(Math.random() * colors.length)];
+                    const sphere = new THREE.Mesh(
+                        new THREE.SphereGeometry(1.08, 16, 16),
+                        new THREE.MeshLambertMaterial({ color: col })
+                    );
+                    sphere.scale.set(1, 1.15, 1);
+                    const knot = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.24, 0.35, 8),
+                        new THREE.MeshLambertMaterial({ color: col })
+                    );
+                    knot.position.y = 1.25;
+                    group.add(sphere, knot);
+                    return group;
+                },
+
+                // Inimigo 5: Avião Rival Vermelho (para esquadrão/formação V)
+                createRivalPlane() {
+                    const group = new THREE.Group();
+                    const body = new THREE.Mesh(
+                        new THREE.ConeGeometry(0.75, 2.2, 4),
+                        new THREE.MeshLambertMaterial({ color: '#e11d48' })
+                    );
+                    body.rotation.x = Math.PI / 2;
+                    const wing = new THREE.Mesh(
+                        new THREE.BoxGeometry(2.35, 0.09, 0.85),
+                        new THREE.MeshLambertMaterial({ color: '#fda4af' })
+                    );
+                    group.add(body, wing);
+                    return group;
+                },
+
+                // Inimigo 6: Cata-Vento Gigante Giratório
+                createSpinner() {
+                    const group = new THREE.Group();
+                    const hub = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.62, 10, 10),
+                        new THREE.MeshLambertMaterial({ color: '#f59e0b' })
+                    );
+                    group.add(hub);
+
+                    const bladeColors = ['#ef4444', '#3b82f6', '#10b981', '#eab308'];
+                    for (let b = 0; b < 4; b++) {
+                        const blade = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.42, 1.9, 0.22),
+                            new THREE.MeshLambertMaterial({ color: bladeColors[b] })
+                        );
+                        const angle = (b * Math.PI) / 2;
+                        blade.position.set(Math.cos(angle) * 1.0, Math.sin(angle) * 1.0, 0);
+                        blade.rotation.z = angle - Math.PI / 2;
+                        group.add(blade);
+                    }
+                    return group;
+                },
+
+                // Inimigo 7: Nuvem de Chuva Suspensa no Alto
+                createRainCloud() {
+                    const group = this.createFluffyCloud();
+                    group.scale.set(1.32, 1.05, 1.05);
+                    const dropMat = new THREE.MeshBasicMaterial({ color: '#0284c7' });
+                    for (let d = -1.2; d <= 1.2; d += 1.2) {
+                        const drop = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48, 6), dropMat);
+                        drop.position.set(d, -1.25, 0);
+                        group.add(drop);
+                    }
+                    return group;
+                },
+
+                // Coletável: Estrela Dourada ou Super Estrela Laranja 5x
+                createStar(isMega) {
+                    const radius = isMega ? 0.92 : 0.62;
+                    const geo = new THREE.OctahedronGeometry(radius, 0);
+                    const mat = new THREE.MeshLambertMaterial({
+                        color: isMega ? '#f97316' : '#facc15',
+                        emissive: isMega ? '#ea580c' : '#ca8a04',
+                        emissiveIntensity: 0.22
+                    });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    mesh.scale.set(1, 1, 0.45);
+                    return mesh;
+                }
+            };
+
+            /**
+             * ============================================================================
+             * 6. MOTOR 3D, GERADOR DE ONDAS E FÍSICA DO JOGO (GameEngine)
+             * ============================================================================
+             */
+            const canvas = document.getElementById('game-canvas');
+            let renderer = null;
+            let scene = null;
+            let camera = null;
+            let hasWebGL = false;
+
+            try {
+                if (typeof THREE !== 'undefined') {
+                    renderer = new THREE.WebGLRenderer({
+                        canvas: canvas,
+                        antialias: true,
+                        powerPreference: 'high-performance'
+                    });
+                    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                    renderer.shadowMap.enabled = false;
+                    hasWebGL = true;
+                }
+            } catch (err) {
+                console.warn('WebGL indisponível:', err);
+                hasWebGL = false;
+            }
+
+            if (!hasWebGL) {
+                document.getElementById('webgl-fallback').classList.remove('hidden');
+            }
+
+            const currentSkyColor = new THREE.Color(BIOMES[0].skyColor);
+            const targetSkyColor = new THREE.Color(BIOMES[0].skyColor);
+            const currentGroundColor = new THREE.Color(BIOMES[0].groundColor);
+            const targetGroundColor = new THREE.Color(BIOMES[0].groundColor);
+            const currentPathColor = new THREE.Color(BIOMES[0].pathColor);
+            const targetPathColor = new THREE.Color(BIOMES[0].pathColor);
+            const currentBorderColor = new THREE.Color(BIOMES[0].borderColor);
+            const targetBorderColor = new THREE.Color(BIOMES[0].borderColor);
+
+            let groundMat = null;
+            let pathMat = null;
+            let borderMat = null;
+            let playerGroup = null;
+            let shieldBubble = null;
+            let magnetRing = null;
+            let launchAura = null;
+
+            const enemies = [];
+            const collectibles = [];
+            const sideProps = [];
+            const bgClouds = [];
+
+            const LANE_HALF_WIDTH = 6.2;
+            const MIN_Y = 0.85;
+            const MAX_Y = 6.2;
+            let nextSpawnZ = -65;
+            let propSpawnAccum = 0;
+
+            function initScene() {
+                if (!hasWebGL) return;
+
+                scene = new THREE.Scene();
+                scene.background = currentSkyColor.clone();
+                scene.fog = new THREE.Fog(currentSkyColor.clone(), 48, 155);
+
+                camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+                camera.position.set(0, 4.4, 10.5);
+                camera.lookAt(0, 2.2, -16);
+
+                // Luz hemisférica diurna brilhante
+                const hemiLight = new THREE.HemisphereLight('#ffffff', '#fef08a', 0.95);
+                hemiLight.position.set(0, 40, 0);
+                scene.add(hemiLight);
+
+                const dirLight = new THREE.DirectionalLight('#fffbeb', 0.85);
+                dirLight.position.set(16, 32, 18);
+                scene.add(dirLight);
+
+                // Sol amigável no céu
+                const sunMesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(4.5, 20, 20),
+                    new THREE.MeshBasicMaterial({ color: '#fde047' })
+                );
+                sunMesh.position.set(-22, 24, -115);
+                scene.add(sunMesh);
+
+                // Chão amplo
+                groundMat = new THREE.MeshLambertMaterial({ color: currentGroundColor });
+                const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(240, 320), groundMat);
+                groundMesh.rotation.x = -Math.PI / 2;
+                groundMesh.position.set(0, 0, -110);
+                scene.add(groundMesh);
+
+                // Pista central
+                pathMat = new THREE.MeshLambertMaterial({ color: currentPathColor });
+                const pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 320), pathMat);
+                pathMesh.rotation.x = -Math.PI / 2;
+                pathMesh.position.set(0, 0.03, -110);
+                scene.add(pathMesh);
+
+                // Bordas coloridas
+                borderMat = new THREE.MeshLambertMaterial({ color: currentBorderColor });
+                const borderGeo = new THREE.BoxGeometry(0.45, 0.25, 320);
+                const leftBorder = new THREE.Mesh(borderGeo, borderMat);
+                leftBorder.position.set(-7.35, 0.12, -110);
+                const rightBorder = new THREE.Mesh(borderGeo, borderMat);
+                rightBorder.position.set(7.35, 0.12, -110);
+                scene.add(leftBorder, rightBorder);
+
+                // Aviãozinho do Jogador
+                playerGroup = AssetFactory.createPaperPlane();
+                playerGroup.position.set(0, 2.5, 0);
+
+                // Bolha do Escudo Papelão
+                shieldBubble = new THREE.Mesh(
+                    new THREE.SphereGeometry(1.55, 18, 18),
+                    new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.28 })
+                );
+                shieldBubble.visible = false;
+                playerGroup.add(shieldBubble);
+
+                // Anel do Ímã Brilhante
+                magnetRing = new THREE.Mesh(
+                    new THREE.RingGeometry(1.35, 1.52, 24),
+                    new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+                );
+                magnetRing.rotation.x = -Math.PI / 2;
+                magnetRing.visible = false;
+                playerGroup.add(magnetRing);
+
+                // Aura do Super Lançamento
+                launchAura = new THREE.Mesh(
+                    new THREE.ConeGeometry(1.4, 3.2, 16, 1, true),
+                    new THREE.MeshBasicMaterial({ color: '#fb923c', transparent: true, opacity: 0.4, side: THREE.DoubleSide })
+                );
+                launchAura.rotation.x = -Math.PI / 2;
+                launchAura.position.set(0, 0.05, -0.3);
+                launchAura.visible = false;
+                playerGroup.add(launchAura);
+
+                scene.add(playerGroup);
+
+                // Nuvens decorativas no céu
+                for (let i = 0; i < 16; i++) {
+                    const cloud = AssetFactory.createFluffyCloud();
+                    cloud.position.set(
+                        (Math.random() - 0.5) * 95,
+                        11 + Math.random() * 10,
+                        -15 - Math.random() * 145
+                    );
+                    scene.add(cloud);
+                    bgClouds.push(cloud);
+                }
+
+                // Decoração lateral inicial
+                for (let z = -15; z > -155; z -= 14) {
+                    spawnSideProp(z, 0);
+                }
+            }
+
+            function spawnSideProp(zPos, biomeIdx) {
+                if (!hasWebGL || !scene) return;
+                [-1, 1].forEach((side) => {
+                    const xPos = side * (9.5 + Math.random() * 14);
+                    const group = new THREE.Group();
+
+                    if (biomeIdx === 0) {
+                        if (Math.random() < 0.6) {
+                            const trunk = new THREE.Mesh(
+                                new THREE.CylinderGeometry(0.35, 0.45, 2.2, 8),
+                                new THREE.MeshLambertMaterial({ color: '#b45309' })
+                            );
+                            trunk.position.y = 1.1;
+                            const crown = new THREE.Mesh(
+                                new THREE.SphereGeometry(1.65, 12, 12),
+                                new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? '#22c55e' : '#16a34a' })
+                            );
+                            crown.position.y = 3.1;
+                            group.add(trunk, crown);
+                        } else {
+                            const colors = ['#ef4444', '#3b82f6', '#eab308', '#a855f7'];
+                            const col = colors[Math.floor(Math.random() * colors.length)];
+                            const body = new THREE.Mesh(
+                                new THREE.CylinderGeometry(0.42, 0.42, 3.6, 8),
+                                new THREE.MeshLambertMaterial({ color: col })
+                            );
+                            body.position.y = 1.8;
+                            const tip = new THREE.Mesh(
+                                new THREE.ConeGeometry(0.42, 1.0, 8),
+                                new THREE.MeshLambertMaterial({ color: '#fde68a' })
+                            );
+                            tip.position.y = 4.1;
+                            group.add(body, tip);
+                        }
+                    } else if (biomeIdx === 1) {
+                        const trunk = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.28, 0.42, 3.8, 8),
+                            new THREE.MeshLambertMaterial({ color: '#92400e' })
+                        );
+                        trunk.position.y = 1.9;
+                        trunk.rotation.z = side * -0.15;
+                        const leaves = new THREE.Mesh(
+                            new THREE.ConeGeometry(1.9, 1.4, 7),
+                            new THREE.MeshLambertMaterial({ color: '#15803d' })
+                        );
+                        leaves.position.set(side * -0.3, 4.0, 0);
+                        group.add(trunk, leaves);
+                    } else if (biomeIdx === 2) {
+                        const stick = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.14, 0.14, 3.0, 8),
+                            new THREE.MeshLambertMaterial({ color: '#ffffff' })
+                        );
+                        stick.position.y = 1.5;
+                        const candy = new THREE.Mesh(
+                            new THREE.CylinderGeometry(1.3, 1.3, 0.45, 16),
+                            new THREE.MeshLambertMaterial({ color: Math.random() < 0.5 ? '#ec4899' : '#8b5cf6' })
+                        );
+                        candy.rotation.x = Math.PI / 2;
+                        candy.position.y = 3.6;
+                        group.add(stick, candy);
+                    } else if (biomeIdx === 3) {
+                        const volcano = new THREE.Mesh(
+                            new THREE.ConeGeometry(2.5, 3.6, 10),
+                            new THREE.MeshLambertMaterial({ color: '#9a3412' })
+                        );
+                        volcano.position.y = 1.8;
+                        const lava = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.75, 0.9, 0.4, 10),
+                            new THREE.MeshBasicMaterial({ color: '#fb923c' })
+                        );
+                        lava.position.y = 3.55;
+                        group.add(volcano, lava);
+                    } else if (biomeIdx === 4) {
+                        const tree1 = new THREE.Mesh(
+                            new THREE.ConeGeometry(1.6, 2.4, 8),
+                            new THREE.MeshLambertMaterial({ color: '#0284c7' })
+                        );
+                        tree1.position.y = 1.4;
+                        const tree2 = new THREE.Mesh(
+                            new THREE.ConeGeometry(1.15, 2.0, 8),
+                            new THREE.MeshLambertMaterial({ color: '#e0f2fe' })
+                        );
+                        tree2.position.y = 2.8;
+                        group.add(tree1, tree2);
+                    } else {
+                        const balloon = new THREE.Mesh(
+                            new THREE.SphereGeometry(1.65, 14, 14),
+                            new THREE.MeshLambertMaterial({
+                                color: ['#f43f5e', '#f59e0b', '#10b981', '#6366f1'][Math.floor(Math.random() * 4)]
+                            })
+                        );
+                        balloon.position.y = 5.2 + Math.random() * 3;
+                        const basket = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.8, 0.7, 0.8),
+                            new THREE.MeshLambertMaterial({ color: '#b45309' })
+                        );
+                        basket.position.y = balloon.position.y - 2.3;
+                        group.add(balloon, basket);
+                    }
+
+                    group.position.set(xPos, 0, zPos);
+                    scene.add(group);
+                    sideProps.push({ mesh: group });
+                });
+            }
+
+            /**
+             * ============================================================================
+             * 7. GERADOR PROGRESSIVO DE 7 INIMIGOS & FORMAÇÕES MISTAS
+             * ============================================================================
+             */
+            function getWaveSpacing() {
+                const activeSpeed = Math.max(28, GameState.speed || 28);
+                // Intervalo menor e mais dinâmico para manter mais inimigos ativos na pista
+                const baseGap = Math.max(25, Math.min(35, activeSpeed * 0.85));
+                return baseGap + Math.random() * 5.5;
+            }
+
+            function spawnEnemyInLane(enemyType, laneX, zPos, biomeIdx) {
+                if (enemyType === 'pillar') {
+                    const mesh = AssetFactory.createBiomePillar(biomeIdx);
+                    mesh.position.set(laneX, 0, zPos);
+                    scene.add(mesh);
+                    enemies.push({
+                        mesh,
+                        type: 'pillar',
+                        halfW: 1.15,
+                        minY: 0,
+                        maxY: 4.5,
+                        speedMult: 1.0
+                    });
+                } else if (enemyType === 'bee') {
+                    const bee = AssetFactory.createPaperBee();
+                    const baseY = 1.9 + Math.random() * 2.5;
+                    bee.group.position.set(laneX, baseY, zPos);
+                    scene.add(bee.group);
+                    enemies.push({
+                        mesh: bee.group,
+                        leftWing: bee.leftWing,
+                        rightWing: bee.rightWing,
+                        type: 'bee',
+                        originX: laneX,
+                        baseY: baseY,
+                        phase: Math.random() * Math.PI * 2,
+                        halfW: 1.05,
+                        minY: baseY - 0.75,
+                        maxY: baseY + 0.75,
+                        speedMult: 1.24
+                    });
+                } else if (enemyType === 'drone') {
+                    const drone = AssetFactory.createPatrolDrone();
+                    const droneY = 2.0 + Math.random() * 2.4;
+                    drone.group.position.set(laneX, droneY, zPos);
+                    scene.add(drone.group);
+                    enemies.push({
+                        mesh: drone.group,
+                        rotor: drone.rotor,
+                        type: 'drone',
+                        droneY: droneY,
+                        phase: Math.random() * Math.PI * 2,
+                        halfW: 1.15,
+                        minY: droneY - 0.65,
+                        maxY: droneY + 0.75,
+                        speedMult: 1.05
+                    });
+                } else if (enemyType === 'balloon') {
+                    const balloon = AssetFactory.createWaterBalloon();
+                    balloon.position.set(laneX, 1.3, zPos);
+                    scene.add(balloon);
+                    enemies.push({
+                        mesh: balloon,
+                        type: 'balloon',
+                        phase: Math.random() * Math.PI * 2,
+                        halfW: 1.05,
+                        minY: 0.1,
+                        maxY: 2.5,
+                        speedMult: 1.0
+                    });
+                } else if (enemyType === 'squadron') {
+                    // Formação em V de aviões rivais (líder + ala)
+                    const altY = 1.8 + Math.random() * 2.4;
+                    const leader = AssetFactory.createRivalPlane();
+                    leader.position.set(laneX, altY, zPos);
+                    scene.add(leader);
+                    enemies.push({
+                        mesh: leader,
+                        type: 'rival',
+                        halfW: 1.1,
+                        minY: altY - 0.65,
+                        maxY: altY + 0.65,
+                        speedMult: 1.36
+                    });
+
+                    // Segundo avião da formação deslocado lateralmente e atrás
+                    const wingX = laneX === 0 ? (Math.random() < 0.5 ? -3.4 : 3.4) : 0;
+                    const wingman = AssetFactory.createRivalPlane();
+                    wingman.position.set(wingX, altY + 0.45, zPos - 5.5);
+                    scene.add(wingman);
+                    enemies.push({
+                        mesh: wingman,
+                        type: 'rival',
+                        halfW: 1.1,
+                        minY: altY - 0.2,
+                        maxY: altY + 1.1,
+                        speedMult: 1.36
+                    });
+                } else if (enemyType === 'spinner') {
+                    const spinner = AssetFactory.createSpinner();
+                    spinner.position.set(laneX, 2.5, zPos);
+                    scene.add(spinner);
+                    enemies.push({
+                        mesh: spinner,
+                        type: 'spinner',
+                        halfW: 1.65,
+                        minY: 0.7,
+                        maxY: 4.3,
+                        speedMult: 1.0
+                    });
+                } else {
+                    // Nuvem de Chuva suspensa no alto (passar por baixo!)
+                    const cloud = AssetFactory.createRainCloud();
+                    cloud.position.set(laneX, 4.75, zPos);
+                    scene.add(cloud);
+                    enemies.push({
+                        mesh: cloud,
+                        type: 'rainCloud',
+                        halfW: 2.25,
+                        minY: 3.35,
+                        maxY: 6.8,
+                        speedMult: 1.0
+                    });
+                }
+            }
+
+            function spawnWave(zPos) {
+                if (!hasWebGL || !scene) return;
+
+                const biomeIdx = GameState.biomeIndex;
+                const lanes = [-4.2, 0, 4.2];
+                const safeLaneIdx = Math.floor(Math.random() * 3);
+                const safeX = lanes[safeLaneIdx];
+
+                // Pool de inimigos desbloqueados progressivamente conforme a distância/bioma
+                const pool = ['pillar', 'bee', 'balloon', 'rainCloud'];
+                if (GameState.distance >= 90 || biomeIdx >= 1) {
+                    pool.push('drone', 'spinner');
+                }
+                if (GameState.distance >= 220 || biomeIdx >= 1) {
+                    pool.push('squadron');
+                }
+
+                // Onda primária em uma das faixas bloqueadas (ou nuvem alta na faixa segura)
+                const blockedIdx1 = (safeLaneIdx + (Math.random() < 0.5 ? 1 : 2)) % 3;
+                const primaryType = pool[Math.floor(Math.random() * pool.length)];
+
+                if (primaryType === 'rainCloud') {
+                    spawnEnemyInLane('rainCloud', safeX, zPos, biomeIdx);
+                } else {
+                    spawnEnemyInLane(primaryType, lanes[blockedIdx1], zPos, biomeIdx);
+                }
+
+                // Maior frequência de ondas duplas e formações escalonadas mantendo sempre uma faixa livre
+                const doubleWaveChance = Math.min(0.86, 0.48 + biomeIdx * 0.08 + (GameState.distance / 5000) * 0.18);
+                if (Math.random() < doubleWaveChance && primaryType !== 'squadron') {
+                    const blockedIdx2 = 3 - safeLaneIdx - blockedIdx1;
+                    const secondaryPool = ['pillar', 'bee', 'balloon', 'spinner', 'drone'];
+                    const secondaryType = secondaryPool[Math.floor(Math.random() * secondaryPool.length)];
+                    spawnEnemyInLane(secondaryType, lanes[blockedIdx2], zPos - 3.0, biomeIdx);
+                }
+
+                // Em distâncias/biomas maiores, adiciona um obstáculo escalonado logo à frente ou atrás noutra faixa
+                if ((GameState.distance >= 140 || biomeIdx >= 1) && Math.random() < 0.52) {
+                    const staggerPool = ['bee', 'balloon', 'drone', 'pillar'];
+                    const staggerType = staggerPool[Math.floor(Math.random() * staggerPool.length)];
+                    const staggerLane = lanes[(blockedIdx1 + 1) % 3] === safeX ? lanes[blockedIdx1] : lanes[(blockedIdx1 + 1) % 3];
+                    spawnEnemyInLane(staggerType, staggerLane, zPos - 13.5, biomeIdx);
+                }
+
+                // Altura segura para estrelas e arco de vento (baixa se houver nuvem de chuva)
+                const trailY = primaryType === 'rainCloud' ? 1.55 : (2.0 + Math.random() * 1.9);
+
+                // Arco de Vento para recarga de energia e turbo
+                if (Math.random() < 0.35) {
+                    const ringMesh = new THREE.Mesh(
+                        new THREE.TorusGeometry(1.75, 0.22, 10, 24),
+                        new THREE.MeshBasicMaterial({ color: '#06b6d4' })
+                    );
+                    ringMesh.position.set(safeX, trailY, zPos - 6);
+                    scene.add(ringMesh);
+                    collectibles.push({ mesh: ringMesh, type: 'ring' });
+                }
+
+                // Trilha de 3 Estrelas na faixa segura
+                const megaChance = 0.08 + (GameState.upgrades.megaStar - 1) * 0.055;
+                for (let s = 0; s < 3; s++) {
+                    const isMega = Math.random() < megaChance;
+                    const starMesh = AssetFactory.createStar(isMega);
+                    starMesh.position.set(safeX, trailY, zPos + 4 - s * 4.5);
+                    scene.add(starMesh);
+                    collectibles.push({
+                        mesh: starMesh,
+                        type: isMega ? 'megaStar' : 'star'
+                    });
+                }
+            }
+
+            function clearEntities() {
+                if (!hasWebGL || !scene) return;
+                while (enemies.length > 0) {
+                    scene.remove(enemies.pop().mesh);
+                }
+                while (collectibles.length > 0) {
+                    scene.remove(collectibles.pop().mesh);
+                }
+                nextSpawnZ = -65;
+            }
+
+            /**
+             * ============================================================================
+             * 8. CONTROLES (TOQUE / ARRASTE / MOUSE / TECLADO WASD & SETAS)
+             * ============================================================================
+             */
+            const targetPos = { x: 0, y: 2.5 };
+            let isPointerDown = false;
+            let lastPointerX = 0;
+            let lastPointerY = 0;
+            const keysPressed = {};
+
+            window.addEventListener('pointerdown', (e) => {
+                if (e.target && e.target.closest('button')) return;
+                sfx.unlock();
+                isPointerDown = true;
+                lastPointerX = e.clientX;
+                lastPointerY = e.clientY;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!isPointerDown || GameState.mode !== 'PLAYING') return;
+                const dx = (e.clientX - lastPointerX) / Math.max(260, window.innerWidth * 0.45);
+                const dy = (e.clientY - lastPointerY) / Math.max(260, window.innerHeight * 0.45);
+                lastPointerX = e.clientX;
+                lastPointerY = e.clientY;
+
+                targetPos.x = THREE.MathUtils.clamp(targetPos.x + dx * 15.5, -LANE_HALF_WIDTH, LANE_HALF_WIDTH);
+                targetPos.y = THREE.MathUtils.clamp(targetPos.y - dy * 10.5, MIN_Y, MAX_Y);
+            });
+
+            window.addEventListener('pointerup', () => {
+                isPointerDown = false;
+            });
+
+            window.addEventListener('keydown', (e) => {
+                keysPressed[e.code] = true;
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keysPressed[e.code] = false;
+            });
+
+            function updateKeyboardSteering(dt) {
+                const steerSpeedX = 12.0;
+                const steerSpeedY = 8.8;
+                if (keysPressed['ArrowLeft'] || keysPressed['KeyA']) targetPos.x -= steerSpeedX * dt;
+                if (keysPressed['ArrowRight'] || keysPressed['KeyD']) targetPos.x += steerSpeedX * dt;
+                if (keysPressed['ArrowUp'] || keysPressed['KeyW']) targetPos.y += steerSpeedY * dt;
+                if (keysPressed['ArrowDown'] || keysPressed['KeyS']) targetPos.y -= steerSpeedY * dt;
+
+                targetPos.x = THREE.MathUtils.clamp(targetPos.x, -LANE_HALF_WIDTH, LANE_HALF_WIDTH);
+                targetPos.y = THREE.MathUtils.clamp(targetPos.y, MIN_Y, MAX_Y);
+            }
+
+            /**
+             * ============================================================================
+             * 9. INTERFACE DO USUÁRIO, OFICINA & FLUXO DE PARTIDA
+             * ============================================================================
+             */
+            function showToast(msg) {
+                const toast = document.getElementById('toast-msg');
+                const text = document.getElementById('toast-text');
+                text.textContent = msg;
+                toast.classList.remove('hidden', 'toast-anim');
+                void toast.offsetWidth;
+                toast.classList.add('toast-anim');
+                clearTimeout(toast._timer);
+                toast._timer = setTimeout(() => {
+                    toast.classList.add('hidden');
+                }, 2250);
+            }
+
+            function showBiomeBanner(biome, bonusStars) {
+                const banner = document.getElementById('biome-banner');
+                const titleEl = document.getElementById('biome-banner-title');
+                const speedEl = document.getElementById('biome-banner-speed');
+                const bonusEl = document.getElementById('biome-banner-bonus');
+
+                titleEl.textContent = biome.title;
+                const pct = Math.round((biome.speedMult - 1) * 100);
+                speedEl.textContent = `⚡ Velocidade ${biome.speedMult.toFixed(2).replace(/\.00$/, '.0')}x (+${pct}%)!`;
+
+                if (bonusStars > 0) {
+                    bonusEl.textContent = `+${bonusStars} ⭐ Bônus Bioma!`;
+                    bonusEl.classList.remove('hidden');
+                } else {
+                    bonusEl.classList.add('hidden');
+                }
+
+                banner.classList.remove('hidden', 'biome-banner-anim');
+                void banner.offsetWidth;
+                banner.classList.add('biome-banner-anim');
+                clearTimeout(banner._timer);
+                banner._timer = setTimeout(() => {
+                    banner.classList.add('hidden');
+                }, 3450);
+            }
+
+            function updateHUDShields() {
+                const container = document.getElementById('hud-shields');
+                container.innerHTML = '';
+                for (let i = 0; i < GameState.shields; i++) {
+                    const span = document.createElement('span');
+                    span.textContent = '🛡️';
+                    container.appendChild(span);
+                }
+            }
+
+            function renderUpgrades() {
+                document.getElementById('hud-stars').textContent = GameState.stars;
+                document.getElementById('hud-best').textContent = `${Math.floor(GameState.bestDistance)}m`;
+
+                const grid = document.getElementById('upgrades-grid');
+                grid.innerHTML = '';
+
+                UPGRADE_DEFS.forEach((def) => {
+                    const currentLvl = GameState.upgrades[def.key] || 0;
+                    const isMax = currentLvl >= def.maxLevel;
+                    const cost = GameState.getUpgradeCost(def, currentLvl);
+                    const canAfford = !isMax && GameState.stars >= cost;
+
+                    const card = document.createElement('div');
+                    card.className = 'bg-sky-50/95 border-2 border-sky-200 rounded-2xl p-2.5 flex flex-col justify-between gap-2 shadow-sm';
+
+                    card.innerHTML = `
+                        <div class="flex items-start justify-between gap-1.5">
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl bg-white rounded-xl w-9 h-9 flex items-center justify-center shadow-sm border border-sky-100 shrink-0">${def.icon}</span>
+                                <div>
+                                    <div class="text-xs sm:text-sm font-bold text-slate-800 leading-tight">${def.name}</div>
+                                    <div class="text-[10px] sm:text-[11px] text-slate-500 leading-tight">${def.desc}</div>
+                                </div>
+                            </div>
+                            <span class="text-[10px] font-bold bg-sky-200 text-sky-800 px-2 py-0.5 rounded-full shrink-0">
+                                Nv.${currentLvl}/${def.maxLevel}
+                            </span>
+                        </div>
+                        <button type="button" data-upgrade="${def.key}" ${!canAfford ? 'disabled' : ''}
+                            class="toy-btn w-full py-1.5 px-2.5 rounded-xl text-xs font-bold shadow-sm flex items-center justify-center gap-1 ${
+                                isMax
+                                    ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
+                                    : canAfford
+                                        ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-white border-b-2 border-orange-700'
+                                        : 'bg-slate-200 text-slate-500'
+                            }">
+                            ${isMax ? '✅ Nível Máximo' : `<span>Melhorar</span><span>⭐ ${cost}</span>`}
+                        </button>
+                    `;
+
+                    const btn = card.querySelector('button');
+                    if (canAfford) {
+                        btn.addEventListener('click', () => {
+                            if (GameState.stars < cost || GameState.upgrades[def.key] >= def.maxLevel) return;
+                            GameState.stars -= cost;
+                            GameState.upgrades[def.key] += 1;
+                            sfx.playUpgrade();
+                            GameState.persist();
+                            renderUpgrades();
+                            showToast(`${def.icon} ${def.name} agora é Nível ${GameState.upgrades[def.key]}!`);
+                        });
+                    }
+
+                    grid.appendChild(card);
+                });
+            }
+
+            function startGame() {
+                sfx.unlock();
+                clearEntities();
+
+                GameState.maxEnergy = 110 + (GameState.upgrades.wings - 1) * 34;
+                GameState.energy = GameState.maxEnergy;
+                GameState.shields = GameState.upgrades.shield;
+                GameState.biomeIndex = 0;
+                GameState.distance = 0;
+                GameState.runStars = 0;
+                GameState.baseSpeed = BIOMES[0].baseSpeed;
+                GameState.speed = BIOMES[0].baseSpeed;
+
+                const launchLvl = GameState.upgrades.launch;
+                GameState.superLaunchTimer = launchLvl > 0 ? 1.3 + launchLvl * 0.55 : 0;
+                GameState.boostTimer = GameState.upgrades.turbo > 1 ? 0.5 + (GameState.upgrades.turbo - 1) * 0.2 : 0;
+                GameState.invulnTimer = GameState.superLaunchTimer > 0 ? GameState.superLaunchTimer + 0.8 : 0;
+                GameState.revived = false;
+                GameState.doubled = false;
+                GameState.mode = 'PLAYING';
+
+                targetPos.x = 0;
+                targetPos.y = 2.5;
+                if (playerGroup) {
+                    playerGroup.position.set(0, 2.5, 0);
+                    playerGroup.rotation.set(0, 0, 0);
+                    shieldBubble.visible = GameState.shields > 0;
+                    magnetRing.visible = GameState.upgrades.magnet > 1;
+                    launchAura.visible = GameState.superLaunchTimer > 0;
+                }
+
+                targetSkyColor.set(BIOMES[0].skyColor);
+                targetGroundColor.set(BIOMES[0].groundColor);
+                targetPathColor.set(BIOMES[0].pathColor);
+                targetBorderColor.set(BIOMES[0].borderColor);
+
+                document.getElementById('hud-biome-pill').textContent = BIOMES[0].pill;
+                document.getElementById('hud-speed-pill').textContent = '⚡ 1.0x';
+                document.getElementById('hud-distance').textContent = '0m';
+                document.getElementById('hud-stars').textContent = GameState.stars;
+                document.getElementById('energy-bar').style.width = '100%';
+                updateHUDShields();
+
+                document.getElementById('screen-menu').classList.add('hidden');
+                document.getElementById('screen-pause').classList.add('hidden');
+                document.getElementById('screen-gameover').classList.add('hidden');
+                document.getElementById('gameplay-hud').classList.remove('hidden');
+                document.getElementById('hud-best-box').classList.add('hidden');
+                document.getElementById('btn-pause').classList.remove('hidden');
+
+                if (GameState.superLaunchTimer > 0) {
+                    sfx.playSuperLaunch();
+                    showToast('🚀 Super Lançamento Ativado!');
+                } else {
+                    sfx.playClick();
+                }
+            }
+
+            function triggerGameOver(reasonText) {
+                if (GameState.mode === 'GAMEOVER') return;
+                GameState.mode = 'GAMEOVER';
+                sfx.playLand();
+
+                const finalDist = Math.floor(GameState.distance);
+                const isNewRecord = finalDist > GameState.bestDistance;
+                if (isNewRecord) {
+                    GameState.bestDistance = finalDist;
+                }
+
+                GameState.stars += GameState.runStars;
+                GameState.persist();
+
+                document.getElementById('gameplay-hud').classList.add('hidden');
+                document.getElementById('btn-pause').classList.add('hidden');
+                document.getElementById('hud-best-box').classList.remove('hidden');
+                document.getElementById('hud-stars').textContent = GameState.stars;
+                document.getElementById('hud-best').textContent = `${Math.floor(GameState.bestDistance)}m`;
+
+                const activeBiome = BIOMES[GameState.biomeIndex];
+                document.getElementById('gameover-title').textContent = reasonText || 'Pouso Suave!';
+                document.getElementById('gameover-subtitle').textContent = `Você voou até ${activeBiome.title}!`;
+                document.getElementById('go-distance').textContent = `${finalDist}m`;
+                document.getElementById('go-stars').textContent = `+${GameState.runStars} ⭐`;
+
+                const recBadge = document.getElementById('go-new-record');
+                if (isNewRecord && finalDist > 0) {
+                    recBadge.classList.remove('hidden');
+                } else {
+                    recBadge.classList.add('hidden');
+                }
+
+                document.getElementById('go-doubled-tag').classList.add('hidden');
+
+                const btnRevive = document.getElementById('btn-ad-revive');
+                btnRevive.disabled = GameState.revived;
+
+                const btnDouble = document.getElementById('btn-ad-double');
+                btnDouble.disabled = GameState.doubled || GameState.runStars <= 0;
+
+                document.getElementById('screen-gameover').classList.remove('hidden');
+            }
+
+            function returnToMenu() {
+                GameState.mode = 'MENU';
+                clearEntities();
+                targetSkyColor.set(BIOMES[0].skyColor);
+                targetGroundColor.set(BIOMES[0].groundColor);
+                targetPathColor.set(BIOMES[0].pathColor);
+                targetBorderColor.set(BIOMES[0].borderColor);
+
+                if (playerGroup) {
+                    playerGroup.position.set(0, 2.5, 0);
+                    playerGroup.rotation.set(0, 0, 0);
+                    shieldBubble.visible = false;
+                    magnetRing.visible = false;
+                    launchAura.visible = false;
+                }
+
+                document.getElementById('gameplay-hud').classList.add('hidden');
+                document.getElementById('btn-pause').classList.add('hidden');
+                document.getElementById('hud-best-box').classList.remove('hidden');
+                document.getElementById('screen-pause').classList.add('hidden');
+                document.getElementById('screen-gameover').classList.add('hidden');
+                document.getElementById('screen-menu').classList.remove('hidden');
+
+                renderUpgrades();
+            }
+
+            // Listeners de Botões
+            document.getElementById('btn-sound').addEventListener('click', (e) => {
+                const muted = sfx.toggleMute();
+                e.currentTarget.textContent = muted ? '🔇' : '🔊';
+                if (!muted) sfx.playClick();
+            });
+
+            document.getElementById('btn-play').addEventListener('click', startGame);
+
+            document.getElementById('btn-pause').addEventListener('click', () => {
+                if (GameState.mode === 'PLAYING') {
+                    sfx.playClick();
+                    GameState.mode = 'PAUSED';
+                    document.getElementById('screen-pause').classList.remove('hidden');
+                }
+            });
+
+            document.getElementById('btn-resume').addEventListener('click', () => {
+                if (GameState.mode === 'PAUSED') {
+                    sfx.playClick();
+                    GameState.mode = 'PLAYING';
+                    document.getElementById('screen-pause').classList.add('hidden');
+                }
+            });
+
+            document.getElementById('btn-quit-menu').addEventListener('click', () => {
+                sfx.playClick();
+                returnToMenu();
+            });
+
+            document.getElementById('btn-go-shop').addEventListener('click', () => {
+                sfx.playClick();
+                returnToMenu();
+            });
+
+            document.getElementById('btn-go-retry').addEventListener('click', startGame);
+
+            // Gatilho Rewarded Ad 1: Upgrade Grátis
+            document.getElementById('btn-ad-free-upgrade').addEventListener('click', () => {
+                sfx.playClick();
+                const available = UPGRADE_DEFS.filter((d) => (GameState.upgrades[d.key] || 0) < d.maxLevel);
+                if (available.length === 0) {
+                    showToast('🎉 Todas as dobraduras já estão no máximo!');
+                    return;
+                }
+                YTBridge.showRewardedAd(
+                    'Upgrade Grátis na Oficina!',
+                    'Assista por 3 segundos para ganhar +1 nível aleatório!',
+                    () => {
+                        const chosen = available[Math.floor(Math.random() * available.length)];
+                        GameState.upgrades[chosen.key] += 1;
+                        sfx.playUpgrade();
+                        GameState.persist();
+                        renderUpgrades();
+                        showToast(`🎁 Ganhou ${chosen.icon} ${chosen.name} Nv.${GameState.upgrades[chosen.key]}!`);
+                    }
+                );
+            });
+
+            // Gatilho Rewarded Ad 2: Continuar Voando (Revive 1x por partida)
+            document.getElementById('btn-ad-revive').addEventListener('click', () => {
+                if (GameState.revived) return;
+                sfx.playClick();
+                YTBridge.showRewardedAd(
+                    'Continuar Voando!',
+                    'Recarregue 100% da energia e continue sua aventura!',
+                    () => {
+                        GameState.revived = true;
+                        GameState.energy = GameState.maxEnergy;
+                        GameState.invulnTimer = 3.2;
+                        GameState.boostTimer = 1.6;
+                        GameState.mode = 'PLAYING';
+
+                        // Limpa inimigos próximos para retorno seguro
+                        for (let i = enemies.length - 1; i >= 0; i--) {
+                            if (enemies[i].mesh.position.z > -48) {
+                                scene.remove(enemies[i].mesh);
+                                enemies.splice(i, 1);
+                            }
+                        }
+
+                        document.getElementById('screen-gameover').classList.add('hidden');
+                        document.getElementById('gameplay-hud').classList.remove('hidden');
+                        document.getElementById('btn-pause').classList.remove('hidden');
+                        document.getElementById('hud-best-box').classList.add('hidden');
+                        sfx.playTurbo();
+                        showToast('💖 Energia Restaurada! Continue Voando!');
+                    }
+                );
+            });
+
+            // Gatilho Rewarded Ad 3: Dobrar Estrelas 2x
+            document.getElementById('btn-ad-double').addEventListener('click', () => {
+                if (GameState.doubled || GameState.runStars <= 0) return;
+                sfx.playClick();
+                YTBridge.showRewardedAd(
+                    'Dobrar Estrelas (2x)!',
+                    'Multiplique por 2 todas as estrelas desta tentativa!',
+                    () => {
+                        GameState.doubled = true;
+                        const extra = GameState.runStars;
+                        GameState.runStars *= 2;
+                        GameState.stars += extra;
+                        GameState.persist();
+
+                        document.getElementById('go-stars').textContent = `+${GameState.runStars} ⭐`;
+                        document.getElementById('go-doubled-tag').classList.remove('hidden');
+                        document.getElementById('hud-stars').textContent = GameState.stars;
+                        document.getElementById('btn-ad-double').disabled = true;
+                        sfx.playMegaStar();
+                        showToast(`✨ +${extra} Estrelas Extras Adicionadas!`);
+                    }
+                );
+            });
+
+            // Ciclo de Vida YouTube Playables
+            YTBridge.bindLifecycle(
+                () => {
+                    if (GameState.mode === 'PLAYING') {
+                        GameState.mode = 'PAUSED';
+                        document.getElementById('screen-pause').classList.remove('hidden');
+                    }
+                },
+                () => {}
+            );
+
+            /**
+             * ============================================================================
+             * 10. LOOP DE ANIMAÇÃO, IA DOS INIMIGOS E COLISÕES
+             * ============================================================================
+             */
+            let lastTime = performance.now();
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+                lastTime = now;
+
+                if (!hasWebGL || !renderer || !scene || !camera) return;
+
+                // Interpolação suave das cores do cenário
+                currentSkyColor.lerp(targetSkyColor, 2.2 * dt);
+                scene.background.copy(currentSkyColor);
+                scene.fog.color.copy(currentSkyColor);
+                currentGroundColor.lerp(targetGroundColor, 2.2 * dt);
+                groundMat.color.copy(currentGroundColor);
+                currentPathColor.lerp(targetPathColor, 2.2 * dt);
+                pathMat.color.copy(currentPathColor);
+                currentBorderColor.lerp(targetBorderColor, 2.2 * dt);
+                borderMat.color.copy(currentBorderColor);
+
+                if (GameState.mode === 'MENU') {
+                    const t = now * 0.0015;
+                    playerGroup.position.x = Math.sin(t * 0.8) * 2.2;
+                    playerGroup.position.y = 2.7 + Math.sin(t * 1.6) * 0.35;
+                    playerGroup.rotation.z = -Math.cos(t * 0.8) * 0.22;
+                    playerGroup.rotation.x = Math.cos(t * 1.6) * 0.08;
+
+                    camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerGroup.position.x * 0.35, 3 * dt);
+                    camera.position.y = THREE.MathUtils.lerp(camera.position.y, 4.4, 3 * dt);
+                    camera.lookAt(0, 2.2, -16);
+
+                    stepWorldObjects(14 * dt, dt, false);
+                } else if (GameState.mode === 'PLAYING') {
+                    updateKeyboardSteering(dt);
+
+                    const prevX = playerGroup.position.x;
+                    const prevY = playerGroup.position.y;
+                    playerGroup.position.x = THREE.MathUtils.lerp(playerGroup.position.x, targetPos.x, 11.5 * dt);
+                    playerGroup.position.y = THREE.MathUtils.lerp(playerGroup.position.y, targetPos.y, 11.5 * dt);
+
+                    const vx = (playerGroup.position.x - prevX) / dt;
+                    const vy = (playerGroup.position.y - prevY) / dt;
+                    playerGroup.rotation.z = THREE.MathUtils.clamp(-vx * 0.045, -0.55, 0.55);
+                    playerGroup.rotation.x = THREE.MathUtils.clamp(vy * 0.04, -0.45, 0.45);
+
+                    if (shieldBubble) {
+                        shieldBubble.visible = GameState.shields > 0;
+                        shieldBubble.rotation.y += 1.2 * dt;
+                    }
+                    if (magnetRing) {
+                        magnetRing.visible = GameState.upgrades.magnet > 1;
+                        magnetRing.rotation.z += 2.0 * dt;
+                    }
+                    if (GameState.superLaunchTimer > 0) {
+                        GameState.superLaunchTimer -= dt;
+                        launchAura.visible = true;
+                        launchAura.rotation.y += 8 * dt;
+                    } else {
+                        launchAura.visible = false;
+                    }
+
+                    if (GameState.invulnTimer > 0) {
+                        GameState.invulnTimer -= dt;
+                        playerGroup.visible = Math.floor(now / 75) % 2 === 0;
+                    } else {
+                        playerGroup.visible = true;
+                    }
+
+                    // Aumento gradual de velocidade conforme bioma e distância
+                    const currentBiome = BIOMES[GameState.biomeIndex];
+                    const nextBiomeObj = BIOMES[GameState.biomeIndex + 1];
+                    let progressSpeedAdd = 0;
+                    if (nextBiomeObj) {
+                        const span = Math.max(1, nextBiomeObj.minDist - currentBiome.minDist);
+                        const ratio = Math.max(0, Math.min(1, (GameState.distance - currentBiome.minDist) / span));
+                        progressSpeedAdd = (nextBiomeObj.baseSpeed - currentBiome.baseSpeed) * 0.45 * ratio;
+                    } else {
+                        progressSpeedAdd = Math.min(8, (GameState.distance - currentBiome.minDist) * 0.0025);
+                    }
+
+                    const desiredBase = currentBiome.baseSpeed + progressSpeedAdd;
+                    GameState.baseSpeed = THREE.MathUtils.lerp(GameState.baseSpeed, desiredBase, 2.2 * dt);
+
+                    if (GameState.superLaunchTimer > 0) {
+                        GameState.speed = THREE.MathUtils.lerp(GameState.speed, GameState.baseSpeed + 42, 6 * dt);
+                        camera.fov = THREE.MathUtils.lerp(camera.fov, 74, 8 * dt);
+                    } else if (GameState.boostTimer > 0) {
+                        GameState.boostTimer -= dt;
+                        GameState.speed = THREE.MathUtils.lerp(GameState.speed, GameState.baseSpeed + 18, 6 * dt);
+                        camera.fov = THREE.MathUtils.lerp(camera.fov, 68, 8 * dt);
+                    } else {
+                        GameState.speed = THREE.MathUtils.lerp(GameState.speed, GameState.baseSpeed, 3.2 * dt);
+                        camera.fov = THREE.MathUtils.lerp(camera.fov, 60 + GameState.biomeIndex * 1.4, 5 * dt);
+                    }
+                    camera.updateProjectionMatrix();
+
+                    camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerGroup.position.x * 0.42, 6 * dt);
+                    camera.position.y = THREE.MathUtils.lerp(camera.position.y, 4.3 + playerGroup.position.y * 0.42, 6 * dt);
+                    camera.lookAt(playerGroup.position.x * 0.3, playerGroup.position.y * 0.65, -18);
+
+                    const stepZ = GameState.speed * dt;
+                    const distDelta = stepZ * 0.62;
+                    GameState.distance += distDelta;
+
+                    const drainMult = Math.max(0.42, 1 - (GameState.upgrades.glider - 1) * 0.06);
+                    if (GameState.superLaunchTimer <= 0) {
+                        GameState.energy -= distDelta * 0.21 * drainMult;
+                    }
+
+                    // Verifica transição de bioma
+                    let newBiomeIdx = 0;
+                    for (let b = BIOMES.length - 1; b >= 0; b--) {
+                        if (GameState.distance >= BIOMES[b].minDist) {
+                            newBiomeIdx = b;
+                            break;
+                        }
+                    }
+                    if (newBiomeIdx !== GameState.biomeIndex) {
+                        GameState.biomeIndex = newBiomeIdx;
+                        const activeBiome = BIOMES[newBiomeIdx];
+                        targetSkyColor.set(activeBiome.skyColor);
+                        targetGroundColor.set(activeBiome.groundColor);
+                        targetPathColor.set(activeBiome.pathColor);
+                        targetBorderColor.set(activeBiome.borderColor);
+                        document.getElementById('hud-biome-pill').textContent = activeBiome.pill;
+
+                        const bonusStars = 20 * GameState.upgrades.biomeBonus * newBiomeIdx;
+                        GameState.runStars += bonusStars;
+                        document.getElementById('hud-stars').textContent = GameState.stars + GameState.runStars;
+
+                        sfx.playBiomeChange();
+                        showBiomeBanner(activeBiome, bonusStars);
+                    }
+
+                    const effectiveMult = (GameState.baseSpeed / BIOMES[0].baseSpeed)
+                        .toFixed(2)
+                        .replace(/\.00$/, '.0')
+                        .replace(/(\.\d)0$/, '$1');
+                    document.getElementById('hud-speed-pill').textContent = `⚡ ${effectiveMult}x`;
+                    document.getElementById('hud-distance').textContent = `${Math.floor(GameState.distance)}m`;
+
+                    const energyPct = Math.max(0, Math.min(100, (GameState.energy / GameState.maxEnergy) * 100));
+                    document.getElementById('energy-bar').style.width = `${energyPct}%`;
+
+                    stepWorldObjects(stepZ, dt, true);
+
+                    if (GameState.energy <= 0) {
+                        GameState.energy = 0;
+                        triggerGameOver('Acabou a Energia de Voo!');
+                    }
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            function stepWorldObjects(stepZ, dt, activeGameplay) {
+                for (let i = 0; i < bgClouds.length; i++) {
+                    bgClouds[i].position.z += stepZ * 0.45;
+                    if (bgClouds[i].position.z > 20) {
+                        bgClouds[i].position.z = -155 - Math.random() * 20;
+                        bgClouds[i].position.x = (Math.random() - 0.5) * 95;
+                    }
+                }
+
+                propSpawnAccum += stepZ;
+                if (propSpawnAccum >= 14) {
+                    propSpawnAccum = 0;
+                    spawnSideProp(-155, GameState.biomeIndex);
+                }
+
+                for (let i = sideProps.length - 1; i >= 0; i--) {
+                    sideProps[i].mesh.position.z += stepZ;
+                    if (sideProps[i].mesh.position.z > 22) {
+                        scene.remove(sideProps[i].mesh);
+                        sideProps.splice(i, 1);
+                    }
+                }
+
+                if (!activeGameplay) return;
+
+                nextSpawnZ += stepZ;
+                if (nextSpawnZ >= -148) {
+                    spawnWave(-152);
+                    nextSpawnZ = -152 - getWaveSpacing();
+                }
+
+                // Atualiza os 7 tipos de inimigos e obstáculos
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    const enemy = enemies[i];
+                    enemy.mesh.position.z += stepZ * (enemy.speedMult || 1.0);
+
+                    if (enemy.type === 'bee') {
+                        enemy.phase += 4.2 * dt;
+                        enemy.mesh.position.x = THREE.MathUtils.clamp(
+                            enemy.originX + Math.sin(enemy.phase) * 2.1,
+                            -LANE_HALF_WIDTH,
+                            LANE_HALF_WIDTH
+                        );
+                        enemy.mesh.position.y = enemy.baseY + Math.cos(enemy.phase * 1.5) * 0.45;
+                        enemy.minY = enemy.mesh.position.y - 0.75;
+                        enemy.maxY = enemy.mesh.position.y + 0.75;
+                        const flap = Math.sin(enemy.phase * 5) * 0.55;
+                        enemy.leftWing.rotation.z = flap;
+                        enemy.rightWing.rotation.z = -flap;
+                    } else if (enemy.type === 'drone') {
+                        enemy.phase += 2.6 * dt;
+                        enemy.mesh.position.x = Math.sin(enemy.phase) * 4.8;
+                        enemy.rotor.rotation.y += 18 * dt;
+                    } else if (enemy.type === 'balloon') {
+                        enemy.phase += 3.3 * dt;
+                        enemy.mesh.position.y = 1.25 + Math.abs(Math.sin(enemy.phase)) * 2.35;
+                        enemy.minY = enemy.mesh.position.y - 1.0;
+                        enemy.maxY = enemy.mesh.position.y + 1.1;
+                    } else if (enemy.type === 'spinner') {
+                        enemy.mesh.rotation.z += 2.8 * dt;
+                    }
+
+                    // Verificação de colisão justa
+                    const dz = Math.abs(enemy.mesh.position.z - playerGroup.position.z);
+                    if (dz < 1.15 && GameState.invulnTimer <= 0 && GameState.superLaunchTimer <= 0) {
+                        const dx = Math.abs(enemy.mesh.position.x - playerGroup.position.x);
+                        const py = playerGroup.position.y;
+                        if (dx < enemy.halfW && py >= enemy.minY && py <= enemy.maxY) {
+                            if (GameState.shields > 0) {
+                                GameState.shields -= 1;
+                                GameState.invulnTimer = 1.5;
+                                updateHUDShields();
+                                sfx.playShieldBreak();
+                                showToast('🛡️ Escudo Papelão Bloqueou o Inimigo!');
+                                scene.remove(enemy.mesh);
+                                enemies.splice(i, 1);
+                                continue;
+                            } else {
+                                triggerGameOver('Interceptado no Ar!');
+                                return;
+                            }
+                        }
+                    }
+
+                    if (enemy.mesh.position.z > 18) {
+                        scene.remove(enemy.mesh);
+                        enemies.splice(i, 1);
+                    }
+                }
+
+                // Atualiza Estrelas e Arcos de Vento
+                const magnetRadius = 2.2 + (GameState.upgrades.magnet - 1) * 1.45;
+                for (let i = collectibles.length - 1; i >= 0; i--) {
+                    const item = collectibles[i];
+                    item.mesh.position.z += stepZ;
+
+                    if (item.type === 'star' || item.type === 'megaStar') {
+                        item.mesh.rotation.y += 3.2 * dt;
+
+                        const dx = playerGroup.position.x - item.mesh.position.x;
+                        const dy = playerGroup.position.y - item.mesh.position.y;
+                        const dz = playerGroup.position.z - item.mesh.position.z;
+                        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+                        if (dist < magnetRadius && dist > 0.01) {
+                            const pull = (16 + GameState.upgrades.magnet * 3) * dt;
+                            item.mesh.position.x += (dx / dist) * pull;
+                            item.mesh.position.y += (dy / dist) * pull;
+                            item.mesh.position.z += (dz / dist) * pull;
+                        }
+
+                        if (dist < 1.55) {
+                            const baseGain = GameState.upgrades.gold;
+                            if (item.type === 'megaStar') {
+                                GameState.runStars += baseGain * 5;
+                                GameState.energy = Math.min(GameState.maxEnergy, GameState.energy + GameState.maxEnergy * 0.16);
+                                sfx.playMegaStar();
+                            } else {
+                                GameState.runStars += baseGain;
+                                sfx.playStar();
+                            }
+                            document.getElementById('hud-stars').textContent = GameState.stars + GameState.runStars;
+                            scene.remove(item.mesh);
+                            collectibles.splice(i, 1);
+                            continue;
+                        }
+                    } else if (item.type === 'ring') {
+                        item.mesh.rotation.z += 1.6 * dt;
+                        const dx = playerGroup.position.x - item.mesh.position.x;
+                        const dy = playerGroup.position.y - item.mesh.position.y;
+                        const dz = playerGroup.position.z - item.mesh.position.z;
+                        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+                        if (dist < 3.2) {
+                            const tLvl = GameState.upgrades.turbo;
+                            const gainRatio = Math.min(0.85, 0.42 + (tLvl - 1) * 0.055);
+                            GameState.energy = Math.min(GameState.maxEnergy, GameState.energy + GameState.maxEnergy * gainRatio);
+                            GameState.boostTimer = 1.4 + (tLvl - 1) * 0.25;
+                            sfx.playTurbo();
+                            scene.remove(item.mesh);
+                            collectibles.splice(i, 1);
+                            continue;
+                        }
+                    }
+
+                    if (item.mesh.position.z > 18) {
+                        scene.remove(item.mesh);
+                        collectibles.splice(i, 1);
+                    }
+                }
+            }
+
+            window.addEventListener('resize', () => {
+                if (!hasWebGL || !renderer || !camera) return;
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            /**
+             * ============================================================================
+             * 11. INICIALIZAÇÃO DO JOGO APÓS WINDOW ONLOAD
+             * ============================================================================
+             */
+            window.onload = async function () {
+                initScene();
+                YTBridge.firstFrameReady();
+
+                const saved = await YTBridge.loadData();
+                if (saved && typeof saved === 'object') {
+                    if (typeof saved.stars === 'number' && !Number.isNaN(saved.stars)) {
+                        GameState.stars = Math.max(0, Math.floor(saved.stars));
+                    }
+                    if (typeof saved.bestDistance === 'number' && !Number.isNaN(saved.bestDistance)) {
+                        GameState.bestDistance = Math.max(0, Math.floor(saved.bestDistance));
+                    }
+                    if (saved.upgrades && typeof saved.upgrades === 'object') {
+                        UPGRADE_DEFS.forEach((def) => {
+                            const val = saved.upgrades[def.key];
+                            if (typeof val === 'number' && !Number.isNaN(val)) {
+                                GameState.upgrades[def.key] = Math.max(0, Math.min(def.maxLevel, Math.floor(val)));
+                            }
+                        });
+                    }
+                }
+
+                renderUpgrades();
+                YTBridge.gameReady();
+
+                lastTime = performance.now();
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
